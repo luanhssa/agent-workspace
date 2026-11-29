@@ -35,7 +35,7 @@ Open Claude Code in the folder that holds your clones (say `~/dev`) and run:
 /agent-workspace:init
 ```
 
-It creates the layout below, then reads each repo (README, manifest, default branch, branch names) to fill the map, and asks you about what it could not tell. It never overwrites a file, so it is safe to run again after you clone a new repo.
+It creates the layout below, then reads each repo (README, manifest, default branch, branch names) to fill the map, and asks you about what it could not tell. It never overwrites a file. After you clone a new repo, run `/agent-workspace:sync`; a new session will also remind you.
 
 ```
 ~/dev/
@@ -59,6 +59,8 @@ If you use the Claude desktop app, set **Settings → Claude Code → Worktree l
 |---|---|
 | `wt` | `wt new <task> <repo> <branch> [base]`, `wt ls`, `wt mv`, `wt rm`. On the agent's PATH while the plugin is enabled. Refuses to remove anything with uncommitted or unpushed work. |
 | `/agent-workspace:init` | Lays out the workspace and fills the repo map. |
+| `/agent-workspace:sync` | After you clone or remove repos: maps the new ones, flags the ones that are gone, and with "refresh" re-checks the rest. Never rewrites what you wrote by hand. |
+| Session-start note | When a session opens inside a workspace, a quick script compares the clones with `repos.md`. If something is new or gone, the agent gets one line and offers `/agent-workspace:sync`; otherwise it stays silent. |
 | `agent-workspace:worktrees` | When and how to create, move and remove worktrees. Loaded when a task needs it. |
 | `agent-workspace:pr-stack` | Small stacked pull requests in one repo, and their order across repos. |
 | `agent-workspace:switch-task` | Hands an unrelated request to a new session with a short briefing, instead of piling tasks into one context. |
