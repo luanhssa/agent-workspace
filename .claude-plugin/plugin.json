@@ -1,6 +1,6 @@
 {
   "name": "agent-workspace",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turns a folder of independent repositories into a workspace an agent can navigate: one index, task worktrees, scratch folders and working rules.",
   "author": { "name": "Luan Almeida" },
   "homepage": "https://github.com/luanhssa/agent-workspace",
