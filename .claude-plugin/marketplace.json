@@ -1,0 +1,11 @@
+{
+  "name": "agent-workspace",
+  "owner": { "name": "Luan Almeida" },
+  "plugins": [
+    {
+      "name": "agent-workspace",
+      "source": "./",
+      "description": "Workspace of independent repositories for Claude Code: index, task worktrees, scratch folders and working rules."
+    }
+  ]
+}
