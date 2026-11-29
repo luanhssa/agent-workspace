@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# wt: task worktrees for an agent-workspace.
+#
+#   <root>/_worktrees/<repo>/<task>
+#
+# <root> is the nearest folder above the current directory that has
+# .claude/agent-workspace.json (created by /agent-workspace:init), or
+# $AGENT_WORKSPACE_ROOT when set. Same layout the Claude desktop app uses when
+# its "Worktree location" setting points to <root>/_worktrees.
+#
+# After `wt new` and `wt mv`, an executable <root>/.claude/wt-hooks/<repo> runs
+# inside the worktree (args: <worktree path> <repo> <branch>). Use it to install
+# dependencies or print the next step for that repo.
+#
+# Works with the bash 3.2 that ships with macOS.
+
+set -euo pipefail
+
+err() { printf 'wt: %s\n' "$*" >&2; exit 1; }
+info() { printf '%s\n' "$*"; }
+
+usage() {
+  cat <<'EOF'
+usage:
+  wt new <task> <repo> <branch> [base]
+      Creates <root>/_worktrees/<repo>/<task> on <branch>.
+      An existing branch (local or on origin) is reused.
+      A new branch starts from origin/<base>; without [base], the repo's default branch.
+  wt mv <worktree-path> <task>
+      Moves an existing worktree to <root>/_worktrees/<repo>/<task>.
+  wt ls [repo|task]
+      Lists the worktrees of every repo in <root>, with branch and pending work.
+  wt rm <task> [repo]
+      Removes worktree <task> from every repo (or only from <repo>). Refuses if
+      any of them has local changes or unpushed commits. Never deletes the branch.
+      Don't use it on a worktree with an open session in the desktop app.
+  wt root
+      Prints the workspace root.
+EOF
+}
+
+find_root() {
+  if [ -n "${AGENT_WORKSPACE_ROOT:-}" ]; then
+    (cd "$AGENT_WORKSPACE_ROOT" && pwd -P) || err "AGENT_WORKSPACE_ROOT does not exist: $AGENT_WORKSPACE_ROOT"
+    return
+  fi
+  local d
+  d=$(pwd -P)
+  while [ "$d" != "/" ]; do
+    if [ -f "$d/.claude/agent-workspace.json" ]; then printf '%s\n' "$d"; return; fi
+    d=$(dirname "$d")
+  done
+  err "not inside an agent-workspace (no .claude/agent-workspace.json above $(pwd -P)). Run /agent-workspace:init or set AGENT_WORKSPACE_ROOT."
+}
+
+case "${1:-}" in ""|-h|--help|help) usage; exit 0 ;; esac
+
+ROOT=$(find_root)
+WTROOT="$ROOT/_worktrees"
+
+# Main repos: first-level folders in <root> whose .git is a directory.
+main_repos() {
+  local d
+  for d in "$ROOT"/*/; do
+    d="${d%/}"
+    [ -d "$d/.git" ] && printf '%s\n' "$d"
+  done
+}
+
+repo_path() {
+  local r="$ROOT/$1"
+  [ -d "$r/.git" ] || err "repo '$1' not found in $ROOT (it must be a main clone)"
+  printf '%s\n' "$r"
+}
+
+default_branch() {
+  local b
+  b=$(git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  b="${b#origin/}"
+  printf '%s\n' "${b:-main}"
+}
+
+# Pending work in a worktree: "<changed> <unpushed>"; unpushed is "?" when unknown.
+pending() {
+  local w="$1" dirty up ahead
+  dirty=$(git -C "$w" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+  if up=$(git -C "$w" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null); then
+    ahead=$(git -C "$w" rev-list --count "$up..HEAD" 2>/dev/null || echo '?')
+  else
+    # No upstream: count commits that are on no remote ref.
+    ahead=$(git -C "$w" rev-list --count HEAD --not --remotes 2>/dev/null || echo '?')
+  fi
+  printf '%s %s\n' "$dirty" "$ahead"
+}
+
+run_hook() {
+  local repo="$1" path="$2" branch hook="$ROOT/.claude/wt-hooks/$1"
+  [ -x "$hook" ] || return 0
+  branch=$(git -C "$path" branch --show-current 2>/dev/null || true)
+  info "running .claude/wt-hooks/$repo"
+  (cd "$path" && "$hook" "$path" "$repo" "$branch") || info "warning: .claude/wt-hooks/$repo failed; the worktree is ready anyway"
+}
+
+cmd_new() {
+  [ $# -ge 3 ] || { usage; exit 1; }
+  local task="$1" repo="$2" branch="$3" base="${4:-}"
+  local rp dest
+  rp=$(repo_path "$repo")
+  dest="$WTROOT/$repo/$task"
+  [ -e "$dest" ] && err "$dest already exists"
+  [ -n "$base" ] || base=$(default_branch "$rp")
+
+  git -C "$rp" fetch --quiet origin
+  mkdir -p "$WTROOT/$repo"
+
+  if git -C "$rp" show-ref --verify --quiet "refs/heads/$branch"; then
+    git -C "$rp" worktree add --quiet "$dest" "$branch"
+    info "worktree created on existing local branch $branch"
+  elif git -C "$rp" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    git -C "$rp" worktree add --quiet --track -b "$branch" "$dest" "origin/$branch"
+    info "worktree created from origin/$branch"
+  else
+    git -C "$rp" show-ref --verify --quiet "refs/remotes/origin/$base" \
+      || err "base origin/$base does not exist in $repo"
+    git -C "$rp" worktree add --quiet --no-track -b "$branch" "$dest" "origin/$base"
+    info "worktree created with new branch $branch from origin/$base"
+  fi
+  info "$dest"
+  run_hook "$repo" "$dest"
+}
+
+cmd_mv() {
+  [ $# -eq 2 ] || { usage; exit 1; }
+  local src task common rp repo dest
+  src=$(cd "$1" 2>/dev/null && pwd -P) || err "path '$1' does not exist"
+  task="$2"
+  [ -f "$src/.git" ] || err "$src is not a worktree (it is a main clone or not git)"
+  common=$(git -C "$src" rev-parse --path-format=absolute --git-common-dir)
+  rp=$(dirname "$common")
+  repo=$(basename "$rp")
+  dest="$WTROOT/$repo/$task"
+  [ -e "$dest" ] && err "$dest already exists"
+  mkdir -p "$WTROOT/$repo"
+  git -C "$rp" worktree move "$src" "$dest"
+  info "moved to $dest"
+  info "note: Claude sessions open on the old path lose their folder"
+  run_hook "$repo" "$dest"
+}
+
+cmd_ls() {
+  local filter="${1:-}" rp repo w b p dirty ahead flag first
+  for rp in $(main_repos); do
+    repo=$(basename "$rp")
+    first=1
+    while IFS= read -r w; do
+      [ "$w" = "$rp" ] && continue
+      case "$w" in
+        "$WTROOT/"*) flag="" ;;
+        *) flag="  [outside _worktrees]" ;;
+      esac
+      if [ -n "$filter" ] && [ "$filter" != "$repo" ] && [ "$(basename "$w")" != "$filter" ]; then
+        continue
+      fi
+      if [ $first -eq 1 ]; then printf '%s\n' "$repo"; first=0; fi
+      if [ -d "$w" ]; then
+        b=$(git -C "$w" branch --show-current 2>/dev/null || true)
+        p=$(pending "$w"); dirty="${p% *}"; ahead="${p#* }"
+        printf '  %-60s %-45s changed=%s unpushed=%s%s\n' \
+          "${w#"$ROOT"/}" "${b:-(detached)}" "$dirty" "$ahead" "$flag"
+      else
+        printf '  %-60s (folder missing; run git -C %s worktree prune)\n' "${w#"$ROOT"/}" "$rp"
+      fi
+    done < <(git -C "$rp" worktree list --porcelain | sed -n 's/^worktree //p')
+  done
+}
+
+cmd_rm() {
+  [ $# -ge 1 ] || { usage; exit 1; }
+  local task="$1" only="${2:-}" w repo rp p dirty ahead blocked=0 targets=""
+
+  for w in "$WTROOT"/*/"$task"; do
+    [ -e "$w/.git" ] || continue
+    repo=$(basename "$(dirname "$w")")
+    [ -n "$only" ] && [ "$repo" != "$only" ] && continue
+    p=$(pending "$w"); dirty="${p% *}"; ahead="${p#* }"
+    if [ "$dirty" != "0" ] || [ "$ahead" != "0" ]; then
+      info "refused: $repo/$task has changed=$dirty unpushed=$ahead"
+      blocked=1
+    else
+      targets="$targets $w"
+    fi
+  done
+
+  [ $blocked -eq 0 ] || err "nothing was removed; resolve the pending work above (or remove it by hand, on purpose)"
+  [ -n "$targets" ] || err "no worktree '$task' found in $WTROOT${only:+/$only}"
+
+  for w in $targets; do
+    rp=$(dirname "$(git -C "$w" rev-parse --path-format=absolute --git-common-dir)")
+    git -C "$rp" worktree remove "$w"
+    git -C "$rp" worktree prune
+    info "removed: ${w#"$ROOT"/} (the branch stays in the repo)"
+  done
+}
+
+case "${1:-}" in
+  new)  shift; cmd_new "$@" ;;
+  mv)   shift; cmd_mv "$@" ;;
+  ls)   shift; cmd_ls "$@" ;;
+  rm)   shift; cmd_rm "$@" ;;
+  root) printf '%s\n' "$ROOT" ;;
+  ""|-h|--help|help) usage ;;
+  *) usage; exit 1 ;;
+esac
