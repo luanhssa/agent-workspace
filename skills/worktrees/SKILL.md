@@ -23,12 +23,12 @@ It is the same layout the Claude desktop app uses when its **Worktree location**
 ## Create
 
 ```bash
-wt new <task> <repo> <branch> [base]
+wt new [--no-hook] <task> <repo> <branch> [base]
 ```
 
 - `<branch>` follows the repo's pattern (`.claude/context/repos.md`, or the repo's own rules). Without a ticket key, use only the slug; never invent a key.
 - An existing branch (local or on origin) is reused. A new branch starts from `origin/<default branch>`. Pass `[base]` only to start from another branch, as in a stack of pull requests.
-- If `<root>/.claude/wt-hooks/<repo>` exists and is executable, `wt` runs it inside the new worktree (to install dependencies, for example). Otherwise, check `repos.md` for the install step.
+- If `<root>/.claude/wt-hooks/<repo>` exists and is executable, `wt` runs it inside the new worktree with `<worktree path> <repo> <branch> <main repo path>` (to copy local `.env*` files or install dependencies). Pass `--no-hook` to skip it. Otherwise, check `repos.md` for the install step.
 
 ## Main clone
 
@@ -63,3 +63,9 @@ wt rm <task> <repo>   # in one repo only
 ```
 
 `wt rm` refuses everything if any worktree has local changes or unpushed commits, and never deletes the branch. Never use `--force` or delete the folder with `rm` unless the user asks.
+
+## Cleanup, checks and health
+
+- `wt gc [repo]`: dry-run report of clean worktrees already merged into the repo's default branch. Run `wt gc --apply [repo]` (with the user's agreement) to remove only those merged worktrees; branches are never deleted.
+- `wt check [repo|path]`: runs `<root>/.claude/wt-checks/<repo>` inside the current worktree (or given path/repo) as a single deterministic lint/test entrypoint.
+- `wt doctor`: checks main clone cleanliness/default branch, broken symlinks, cross-agent files (`AGENTS.md`, `.agents/rules`, `.rgignore`), repo map sync, and stale worktrees.

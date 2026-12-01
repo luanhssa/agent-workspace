@@ -40,12 +40,17 @@ It creates the layout below, then reads each repo (README, manifest, default bra
 ```
 ~/dev/
   CLAUDE.md                         # the index: map, where to read, golden rules
+  AGENTS.md -> CLAUDE.md            # cross-agent index symlink (Antigravity, Codex, etc.)
+  .rgignore                         # keeps root searches focused on main clones
+  .agents/
+    rules -> ../.claude/rules       # cross-agent rules symlink
   .claude/
     agent-workspace.json            # marks the root (wt looks for it)
     context/repos.md                # one section per repo: purpose, stack, branch pattern, check
     context/interactions.md         # who calls or reads whom
     rules/decisions.md              # loaded in every session: what not to change on your own
     wt-hooks/<repo>                 # optional: runs in every new worktree of <repo>
+    wt-checks/<repo>                # optional: deterministic check run by `wt check`
   _worktrees/<repo>/<task>/         # task worktrees
   _drafts/  _lab/  _external/       # not repos
   api/  web/  notes/  ...           # your main clones, always on their default branch
@@ -57,7 +62,7 @@ If you use the Claude desktop app, set **Settings → Claude Code → Worktree l
 
 | Piece | What it does |
 |---|---|
-| `wt` | `wt new <task> <repo> <branch> [base]`, `wt ls`, `wt mv`, `wt rm`. On the agent's PATH while the plugin is enabled. Refuses to remove anything with uncommitted or unpushed work. |
+| `wt` | `wt new [--no-hook] <task> <repo> <branch> [base]`, `wt ls`, `wt mv`, `wt rm`, `wt gc [--apply]`, `wt check`, `wt doctor`. On the agent's PATH while the plugin is enabled. Refuses to remove anything with uncommitted or unpushed work. |
 | `/agent-workspace:init` | Lays out the workspace and fills the repo map. |
 | `/agent-workspace:sync` | After you clone or remove repos: maps the new ones, flags the ones that are gone, and with "refresh" re-checks the rest. Never rewrites what you wrote by hand. |
 | Session-start note | When a session opens inside a workspace, a quick script compares the clones with `repos.md`. If something is new or gone, the agent gets one line and offers `/agent-workspace:sync`; otherwise it stays silent. |

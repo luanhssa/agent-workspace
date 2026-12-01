@@ -1,0 +1,8 @@
+# Ignore task worktrees and non-repo folders when searching from workspace root.
+# Searches run inside a specific worktree still work normally.
+_worktrees/
+_external/
+_externos/
+_lab/
+_drafts/
+_rascunhos/

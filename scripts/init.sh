@@ -17,7 +17,7 @@ ROOT=$(cd "$1" && pwd -P)
 created() { printf 'created  %s\n' "$1"; }
 kept()    { printf 'kept     %s\n' "$1"; }
 
-for d in _worktrees _drafts _lab _external .claude/context .claude/rules .claude/wt-hooks; do
+for d in _worktrees _drafts _lab _external .claude/context .claude/rules .claude/wt-hooks .claude/wt-checks .agents; do
   if [ -d "$ROOT/$d" ]; then kept "$d/"; else mkdir -p "$ROOT/$d"; created "$d/"; fi
 done
 
@@ -39,6 +39,21 @@ fi
     created "$f"
   fi
 done
+
+# Cross-agent compatibility: expose CLAUDE.md as AGENTS.md and .claude/rules under .agents/rules.
+if [ -e "$ROOT/AGENTS.md" ] || [ -L "$ROOT/AGENTS.md" ]; then
+  kept "AGENTS.md"
+elif [ -e "$ROOT/CLAUDE.md" ]; then
+  ln -s "CLAUDE.md" "$ROOT/AGENTS.md"
+  created "AGENTS.md -> CLAUDE.md"
+fi
+
+if [ -e "$ROOT/.agents/rules" ] || [ -L "$ROOT/.agents/rules" ]; then
+  kept ".agents/rules"
+else
+  ln -s "../.claude/rules" "$ROOT/.agents/rules"
+  created ".agents/rules -> ../.claude/rules"
+fi
 
 printf '\nworkspace root: %s\n' "$ROOT"
 printf 'main repos found:\n'

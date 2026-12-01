@@ -9,8 +9,11 @@
 # its "Worktree location" setting points to <root>/_worktrees.
 #
 # After `wt new` and `wt mv`, an executable <root>/.claude/wt-hooks/<repo> runs
-# inside the worktree (args: <worktree path> <repo> <branch>). Use it to install
-# dependencies or print the next step for that repo.
+# inside the worktree (args: <worktree path> <repo> <branch> <main repo path>).
+# Use it to copy local env files, install dependencies, or print the next step.
+#
+# For deterministic validation, `wt check` runs an executable
+# <root>/.claude/wt-checks/<repo> inside the target worktree or repo.
 #
 # Works with the bash 3.2 that ships with macOS.
 
@@ -22,10 +25,11 @@ info() { printf '%s\n' "$*"; }
 usage() {
   cat <<'EOF'
 usage:
-  wt new <task> <repo> <branch> [base]
+  wt new [--no-hook] <task> <repo> <branch> [base]
       Creates <root>/_worktrees/<repo>/<task> on <branch>.
       An existing branch (local or on origin) is reused.
       A new branch starts from origin/<base>; without [base], the repo's default branch.
+      Pass --no-hook to skip .claude/wt-hooks/<repo>.
   wt mv <worktree-path> <task>
       Moves an existing worktree to <root>/_worktrees/<repo>/<task>.
   wt ls [repo|task]
@@ -34,6 +38,17 @@ usage:
       Removes worktree <task> from every repo (or only from <repo>). Refuses if
       any of them has local changes or unpushed commits. Never deletes the branch.
       Don't use it on a worktree with an open session in the desktop app.
+  wt gc [--apply] [repo]
+      Reports clean worktrees whose commits are already merged into the repo's
+      default branch. Pass --apply to remove those merged worktrees (never deletes
+      branches or touches worktrees with local/unpushed changes).
+  wt check [repo|path]
+      Runs the repo's deterministic check (.claude/wt-checks/<repo>) inside the
+      given path/repo, or the current directory when omitted.
+  wt doctor
+      Checks workspace health: main clone cleanliness/branch, broken symlinks,
+      cross-agent files (AGENTS.md, .agents/rules, .rgignore), repo map sync,
+      and stale worktrees.
   wt root
       Prints the workspace root.
 EOF
@@ -97,15 +112,35 @@ pending() {
   printf '%s %s\n' "$dirty" "$ahead"
 }
 
+# Returns 0 if worktree HEAD is already reachable from origin/<default> (or local <default>).
+is_merged_into_default() {
+  local rp="$1" w="$2" def base_ref head_sha
+  def=$(default_branch "$rp")
+  if git -C "$rp" show-ref --verify --quiet "refs/remotes/origin/$def"; then
+    base_ref="origin/$def"
+  elif git -C "$rp" show-ref --verify --quiet "refs/heads/$def"; then
+    base_ref="$def"
+  else
+    return 1
+  fi
+  head_sha=$(git -C "$w" rev-parse --verify HEAD 2>/dev/null) || return 1
+  git -C "$rp" merge-base --is-ancestor "$head_sha" "$base_ref" 2>/dev/null
+}
+
 run_hook() {
-  local repo="$1" path="$2" branch hook="$ROOT/.claude/wt-hooks/$1"
+  local repo="$1" path="$2" rp="$3" branch hook="$ROOT/.claude/wt-hooks/$1"
   [ -x "$hook" ] || return 0
   branch=$(git -C "$path" branch --show-current 2>/dev/null || true)
   info "running .claude/wt-hooks/$repo"
-  (cd "$path" && "$hook" "$path" "$repo" "$branch") || info "warning: .claude/wt-hooks/$repo failed; the worktree is ready anyway"
+  (cd "$path" && "$hook" "$path" "$repo" "$branch" "$rp") || info "warning: .claude/wt-hooks/$repo failed; the worktree is ready anyway"
 }
 
 cmd_new() {
+  local run_hooks=1
+  if [ "${1:-}" = "--no-hook" ]; then
+    run_hooks=0
+    shift
+  fi
   [ $# -ge 3 ] || { usage; exit 1; }
   local task="$1" repo="$2" branch="$3" base="${4:-}"
   local rp dest
@@ -130,7 +165,9 @@ cmd_new() {
     info "worktree created with new branch $branch from origin/$base"
   fi
   info "$dest"
-  run_hook "$repo" "$dest"
+  if [ $run_hooks -eq 1 ]; then
+    run_hook "$repo" "$dest" "$rp"
+  fi
 }
 
 cmd_mv() {
@@ -148,7 +185,7 @@ cmd_mv() {
   git -C "$rp" worktree move "$src" "$dest"
   info "moved to $dest"
   info "note: Claude sessions open on the old path lose their folder"
-  run_hook "$repo" "$dest"
+  run_hook "$repo" "$dest" "$rp"
 }
 
 cmd_ls() {
@@ -206,12 +243,211 @@ cmd_rm() {
   done
 }
 
+cmd_gc() {
+  local apply=0 filter=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --apply) apply=1; shift ;;
+      -h|--help) usage; exit 0 ;;
+      *) filter="$1"; shift ;;
+    esac
+  done
+
+  local rp repo w b p dirty ahead merged_count=0 clean_count=0 active_count=0 removed_count=0
+  for rp in $(main_repos); do
+    repo=$(basename "$rp")
+    [ -n "$filter" ] && [ "$filter" != "$repo" ] && continue
+    while IFS= read -r w; do
+      [ "$w" = "$rp" ] && continue
+      case "$w" in
+        "$WTROOT/"*) ;;
+        *) continue ;;
+      esac
+      [ -d "$w" ] || continue
+      b=$(git -C "$w" branch --show-current 2>/dev/null || true)
+      p=$(pending "$w"); dirty="${p% *}"; ahead="${p#* }"
+      if [ "$dirty" = "0" ] && [ "$ahead" = "0" ]; then
+        if is_merged_into_default "$rp" "$w"; then
+          merged_count=$((merged_count + 1))
+          if [ $apply -eq 1 ]; then
+            git -C "$rp" worktree remove "$w"
+            git -C "$rp" worktree prune
+            removed_count=$((removed_count + 1))
+            info "removed (merged): ${w#"$ROOT"/} [${b:-(detached)}]"
+          else
+            printf '  [merged]  %-55s %s\n' "${w#"$ROOT"/}" "${b:-(detached)}"
+          fi
+        else
+          clean_count=$((clean_count + 1))
+          if [ $apply -eq 0 ]; then
+            printf '  [clean]   %-55s %s\n' "${w#"$ROOT"/}" "${b:-(detached)}"
+          fi
+        fi
+      else
+        active_count=$((active_count + 1))
+      fi
+    done < <(git -C "$rp" worktree list --porcelain | sed -n 's/^worktree //p')
+  done
+
+  if [ $apply -eq 1 ]; then
+    info "gc complete: removed=$removed_count clean_unmerged=$clean_count active=$active_count"
+  else
+    info "summary: merged=$merged_count clean_unmerged=$clean_count active=$active_count"
+    if [ $merged_count -gt 0 ]; then
+      info "run 'wt gc --apply${filter:+ $filter}' to remove the merged worktrees (branches are preserved)"
+    fi
+  fi
+}
+
+cmd_check() {
+  local arg="${1:-}" target repo common check
+  if [ -z "$arg" ]; then
+    target=$(pwd -P)
+  elif [ -d "$arg" ]; then
+    target=$(cd "$arg" && pwd -P)
+  elif [ -d "$ROOT/$arg/.git" ]; then
+    target="$ROOT/$arg"
+  else
+    err "target '$arg' is neither a directory nor a main repo in $ROOT"
+  fi
+
+  common=$(git -C "$target" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+    || err "$target is not inside a git repository"
+  repo=$(basename "$(dirname "$common")")
+  check="$ROOT/.claude/wt-checks/$repo"
+
+  [ -x "$check" ] || err "no executable check found at ${check#"$ROOT"/}. Create it to define deterministic checks for $repo."
+
+  info "running .claude/wt-checks/$repo in ${target#"$ROOT"/}"
+  (cd "$target" && "$check" "$target" "$repo")
+}
+
+cmd_doctor() {
+  local issues=0 rp repo def cur dirty w p ahead
+  local total_wt=0 merged_wt=0 outside_wt=0 missing_wt=0
+
+  info "workspace doctor: $ROOT"
+
+  # 1. Cross-agent & search hygiene files
+  info ""
+  info "[1/5] Root files"
+  for f in CLAUDE.md AGENTS.md .rgignore .claude/agent-workspace.json .agents/rules; do
+    if [ -e "$ROOT/$f" ]; then
+      printf '  ok    %s\n' "$f"
+    else
+      printf '  warn  missing %s\n' "$f"
+      issues=$((issues + 1))
+    fi
+  done
+
+  # 2. Broken symlinks in .claude/, .agents/ and root agent files
+  info ""
+  info "[2/5] Symlinks"
+  local broken=0 link
+  for link in "$ROOT/CLAUDE.md" "$ROOT/AGENTS.md" "$ROOT/.agents"/* "$ROOT/.claude"/* "$ROOT/.claude"/*/*; do
+    [ -L "$link" ] || continue
+    if [ ! -e "$link" ]; then
+      printf '  warn  broken symlink: %s -> %s\n' "${link#"$ROOT"/}" "$(readlink "$link")"
+      broken=$((broken + 1))
+      issues=$((issues + 1))
+    fi
+  done
+  [ $broken -eq 0 ] && printf '  ok    no broken symlinks\n'
+
+  # 3. Main clones cleanliness and branch
+  info ""
+  info "[3/5] Main clones"
+  local bad_main=0
+  for rp in $(main_repos); do
+    repo=$(basename "$rp")
+    def=$(default_branch "$rp")
+    cur=$(git -C "$rp" branch --show-current 2>/dev/null || true)
+    dirty=$(git -C "$rp" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$cur" != "$def" ] || [ "$dirty" != "0" ]; then
+      printf '  warn  %-32s branch=%s (expected %s) dirty=%s\n' "$repo" "${cur:-(detached)}" "$def" "$dirty"
+      bad_main=$((bad_main + 1))
+      issues=$((issues + 1))
+    fi
+  done
+  [ $bad_main -eq 0 ] && printf '  ok    all main clones clean on default branch\n'
+
+  # 4. Repo map sync
+  info ""
+  info "[4/5] Repo map (.claude/context/repos.md)"
+  local map="$ROOT/.claude/context/repos.md" new="" missing="" r
+  if [ ! -f "$map" ]; then
+    printf '  warn  missing .claude/context/repos.md\n'
+    issues=$((issues + 1))
+  else
+    for rp in $(main_repos); do
+      r=$(basename "$rp")
+      if ! grep -qF "\`$r\`" "$map"; then new="$new $r"; fi
+    done
+    for r in $(sed 's/<!--.*-->//g' "$map" | sed '/<!--/,/-->/d' | sed -n -e 's/^## `\([^`/ <>]*\)`.*/\1/p' -e 's/^| `\([^`/ <>]*\)` |.*/\1/p' | sort -u); do
+      [ -d "$ROOT/$r/.git" ] || missing="$missing $r"
+    done
+    if [ -n "$new" ]; then
+      printf '  warn  cloned but not in repos.md:%s\n' "$new"
+      issues=$((issues + 1))
+    fi
+    if [ -n "$missing" ]; then
+      printf '  warn  in repos.md but not cloned:%s\n' "$missing"
+      issues=$((issues + 1))
+    fi
+    if [ -z "$new$missing" ]; then
+      printf '  ok    repos.md matches cloned repositories\n'
+    fi
+  fi
+
+  # 5. Worktrees summary
+  info ""
+  info "[5/5] Worktrees"
+  for rp in $(main_repos); do
+    while IFS= read -r w; do
+      [ "$w" = "$rp" ] && continue
+      total_wt=$((total_wt + 1))
+      if [ ! -d "$w" ]; then
+        missing_wt=$((missing_wt + 1))
+        continue
+      fi
+      case "$w" in
+        "$WTROOT/"*) ;;
+        *) outside_wt=$((outside_wt + 1)) ;;
+      esac
+      p=$(pending "$w"); dirty="${p% *}"; ahead="${p#* }"
+      if [ "$dirty" = "0" ] && [ "$ahead" = "0" ] && is_merged_into_default "$rp" "$w"; then
+        merged_wt=$((merged_wt + 1))
+      fi
+    done < <(git -C "$rp" worktree list --porcelain | sed -n 's/^worktree //p')
+  done
+  printf '  info  total=%s merged_removable=%s outside=%s missing_dir=%s\n' \
+    "$total_wt" "$merged_wt" "$outside_wt" "$missing_wt"
+  if [ $merged_wt -gt 0 ]; then
+    printf '  hint  run "wt gc" to inspect %s merged worktree(s)\n' "$merged_wt"
+  fi
+  if [ $outside_wt -gt 0 ] || [ $missing_wt -gt 0 ]; then
+    issues=$((issues + 1))
+  fi
+
+  info ""
+  if [ $issues -eq 0 ]; then
+    info "doctor: all checks passed"
+    return 0
+  else
+    info "doctor: $issues issue(s) found"
+    return 1
+  fi
+}
+
 case "${1:-}" in
-  new)  shift; cmd_new "$@" ;;
-  mv)   shift; cmd_mv "$@" ;;
-  ls)   shift; cmd_ls "$@" ;;
-  rm)   shift; cmd_rm "$@" ;;
-  root) printf '%s\n' "$ROOT" ;;
+  new)    shift; cmd_new "$@" ;;
+  mv)     shift; cmd_mv "$@" ;;
+  ls)     shift; cmd_ls "$@" ;;
+  rm)     shift; cmd_rm "$@" ;;
+  gc)     shift; cmd_gc "$@" ;;
+  check)  shift; cmd_check "$@" ;;
+  doctor) shift; cmd_doctor "$@" ;;
+  root)   printf '%s\n' "$ROOT" ;;
   ""|-h|--help|help) usage ;;
   *) usage; exit 1 ;;
 esac
