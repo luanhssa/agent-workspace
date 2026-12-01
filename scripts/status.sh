@@ -15,11 +15,15 @@ hook=0
 if [ "${1:-}" = "--hook" ]; then hook=1; shift; fi
 
 find_root() {
-  local d
+  local d p
   d=$(pwd -P)
-  while [ "$d" != "/" ]; do
+  while :; do
     if [ -f "$d/.claude/agent-workspace.json" ]; then printf '%s\n' "$d"; return 0; fi
-    d=$(dirname "$d")
+    p=$(dirname "$d")
+    # Stop at the top: "/" on Unix, or a drive root such as "C:" on Windows,
+    # where dirname may never reach "/".
+    [ "$p" = "$d" ] && break
+    d=$p
   done
   return 1
 }
