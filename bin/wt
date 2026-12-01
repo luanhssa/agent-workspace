@@ -44,11 +44,15 @@ find_root() {
     (cd "$AGENT_WORKSPACE_ROOT" && pwd -P) || err "AGENT_WORKSPACE_ROOT does not exist: $AGENT_WORKSPACE_ROOT"
     return
   fi
-  local d
+  local d p
   d=$(pwd -P)
-  while [ "$d" != "/" ]; do
+  while :; do
     if [ -f "$d/.claude/agent-workspace.json" ]; then printf '%s\n' "$d"; return; fi
-    d=$(dirname "$d")
+    p=$(dirname "$d")
+    # Stop at the top: "/" on Unix, or a drive root such as "C:" on Windows,
+    # where dirname may never reach "/".
+    [ "$p" = "$d" ] && break
+    d=$p
   done
   err "not inside an agent-workspace (no .claude/agent-workspace.json above $(pwd -P)). Run /agent-workspace:init or set AGENT_WORKSPACE_ROOT."
 }
