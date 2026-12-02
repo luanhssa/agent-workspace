@@ -54,6 +54,13 @@ usage:
 EOF
 }
 
+# On Windows (Git Bash), pwd prints /c/Users/... while git prints C:/Users/...
+# Paths compared with git output go through native() to use git's form.
+native() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s
+' "$1"; fi
+}
+
 find_root() {
   if [ -n "${AGENT_WORKSPACE_ROOT:-}" ]; then
     (cd "$AGENT_WORKSPACE_ROOT" && pwd -P) || err "AGENT_WORKSPACE_ROOT does not exist: $AGENT_WORKSPACE_ROOT"
@@ -74,7 +81,7 @@ find_root() {
 
 case "${1:-}" in ""|-h|--help|help) usage; exit 0 ;; esac
 
-ROOT=$(find_root)
+ROOT=$(native "$(find_root)")
 WTROOT="$ROOT/_worktrees"
 
 # Main repos: first-level folders in <root> whose .git is a directory.
@@ -173,7 +180,7 @@ cmd_new() {
 cmd_mv() {
   [ $# -eq 2 ] || { usage; exit 1; }
   local src task common rp repo dest
-  src=$(cd "$1" 2>/dev/null && pwd -P) || err "path '$1' does not exist"
+  src=$(cd "$1" 2>/dev/null && native "$(pwd -P)") || err "path '$1' does not exist"
   task="$2"
   [ -f "$src/.git" ] || err "$src is not a worktree (it is a main clone or not git)"
   common=$(git -C "$src" rev-parse --path-format=absolute --git-common-dir)
@@ -302,9 +309,9 @@ cmd_gc() {
 cmd_check() {
   local arg="${1:-}" target repo common check
   if [ -z "$arg" ]; then
-    target=$(pwd -P)
+    target=$(native "$(pwd -P)")
   elif [ -d "$arg" ]; then
-    target=$(cd "$arg" && pwd -P)
+    target=$(cd "$arg" && native "$(pwd -P)")
   elif [ -d "$ROOT/$arg/.git" ]; then
     target="$ROOT/$arg"
   else
