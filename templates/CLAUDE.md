@@ -20,7 +20,7 @@ Paths are relative to this folder. Read only what the task needs.
 ## Golden rules
 
 1. Never change a decision that belongs to the user (see `.claude/rules/decisions.md`). Point out what you saw and wait.
-2. All work happens in a worktree at `_worktrees/<repo>/<task>`, created with `wt new`. The main clone in `<repo>/` stays on its default branch, for reading and for creating worktrees.
+2. All work happens in a worktree at `_worktrees/<repo>/<task>`, created with `awt new`. The main clone in `<repo>/` stays on its default branch, for reading and for creating worktrees.
 3. Every task has a branch that follows the pattern of the repo it happens in.
 4. Small pull requests, stacked when a change has several steps. In a task that crosses repos, the provider goes before the consumer.
 5. Run the repo's deterministic check before pushing. Don't use the model for what a command can do.

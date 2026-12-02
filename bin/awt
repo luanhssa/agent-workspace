@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# awt: same command as wt, under a name that does not clash.
+# On Windows, "wt" is Windows Terminal (WindowsApps\wt.exe), which comes first
+# on PATH in both PowerShell and Git Bash. Use "awt" there.
+exec "$(dirname "$0")/wt" "$@"

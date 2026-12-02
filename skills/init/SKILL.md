@@ -27,8 +27,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/repo-mapping.md` and apply it to every mai
 
 ## 4. Point the desktop app at the worktrees
 
-You usually can't tell which client the user is on (tools named `mcp__ccd_*` mean the desktop app), so say it as a conditional: if they use the Claude desktop app, they should set **Settings → Claude Code → Worktree location** to `<root>/_worktrees`, so the app's worktrees and `wt` share the same layout. You can't change this setting yourself.
+You usually can't tell which client the user is on (tools named `mcp__ccd_*` mean the desktop app), so say it as a conditional: if they use the Claude desktop app, they should set **Settings → Claude Code → Worktree location** to `<root>/_worktrees`, so the app's worktrees and `awt` share the same layout. You can't change this setting yourself.
 
 ## 5. Close
 
-Say in two or three lines what was created, what is still `TODO`, and that `wt new <task> <repo> <branch>` creates the first task worktree.
+Say in two or three lines what was created, what is still `TODO`, and that `awt new <task> <repo> <branch>` creates the first task worktree.
