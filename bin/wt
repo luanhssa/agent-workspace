@@ -423,7 +423,7 @@ cmd_doctor() {
   printf '  info  total=%s merged_removable=%s outside=%s missing_dir=%s\n' \
     "$total_wt" "$merged_wt" "$outside_wt" "$missing_wt"
   if [ $merged_wt -gt 0 ]; then
-    printf '  hint  run "wt gc" to inspect %s merged worktree(s)\n' "$merged_wt"
+    printf '  hint  run "awt gc" to inspect %s merged worktree(s)\n' "$merged_wt"
   fi
   if [ $outside_wt -gt 0 ] || [ $missing_wt -gt 0 ]; then
     issues=$((issues + 1))

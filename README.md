@@ -9,7 +9,7 @@ The repositories can be anything you version with git: services that call each o
 - **scratch folders** that are clearly not repos (`_drafts`, `_lab`, `_external`);
 - **a few working rules**: decisions that belong to you stay with you, one task per session, small stacked pull requests, the provider ships before the consumer.
 
-The plugin brings the engine (the `wt` command, the skills, the templates). What you know about your own repos stays in your workspace, in files you own and edit.
+The plugin brings the engine (the `awt` command, the skills, the templates). What you know about your own repos stays in your workspace, in files you own and edit.
 
 ## Install
 
@@ -45,24 +45,24 @@ It creates the layout below, then reads each repo (README, manifest, default bra
   .agents/
     rules -> ../.claude/rules       # cross-agent rules symlink
   .claude/
-    agent-workspace.json            # marks the root (wt looks for it)
+    agent-workspace.json            # marks the root (awt looks for it)
     context/repos.md                # one section per repo: purpose, stack, branch pattern, check
     context/interactions.md         # who calls or reads whom
     rules/decisions.md              # loaded in every session: what not to change on your own
     wt-hooks/<repo>                 # optional: runs in every new worktree of <repo>
-    wt-checks/<repo>                # optional: deterministic check run by `wt check`
+    wt-checks/<repo>                # optional: deterministic check run by `awt check`
   _worktrees/<repo>/<task>/         # task worktrees
   _drafts/  _lab/  _external/       # not repos
   api/  web/  notes/  ...           # your main clones, always on their default branch
 ```
 
-If you use the Claude desktop app, set **Settings → Claude Code → Worktree location** to `~/dev/_worktrees`. The app's worktrees then land in the same place as the ones `wt` creates.
+If you use the Claude desktop app, set **Settings → Claude Code → Worktree location** to `~/dev/_worktrees`. The app's worktrees then land in the same place as the ones `awt` creates.
 
 ## What's inside
 
 | Piece | What it does |
 |---|---|
-| `wt` | `wt new [--no-hook] <task> <repo> <branch> [base]`, `wt ls`, `wt mv`, `wt rm`, `wt gc [--apply]`, `wt check`, `wt doctor`. On the agent's PATH while the plugin is enabled. Refuses to remove anything with uncommitted or unpushed work. |
+| `awt` | `awt new [--no-hook] <task> <repo> <branch> [base]`, `awt ls`, `awt mv`, `awt rm`, `awt gc [--apply]`, `awt check`, `awt doctor`. On the agent's PATH while the plugin is enabled. Refuses to remove anything with uncommitted or unpushed work. |
 | `/agent-workspace:init` | Lays out the workspace and fills the repo map. |
 | `/agent-workspace:sync` | After you clone or remove repos: maps the new ones, flags the ones that are gone, and with "refresh" re-checks the rest. Never rewrites what you wrote by hand. |
 | Session-start note | When a session opens inside a workspace, a quick script compares the clones with `repos.md`. If something is new or gone, the agent gets one line and offers `/agent-workspace:sync`; otherwise it stays silent. |
@@ -72,12 +72,14 @@ If you use the Claude desktop app, set **Settings → Claude Code → Worktree l
 
 The guides are skills, not files copied into your workspace, so they improve when the plugin updates. Your index, repo map and rules are files you own; the plugin never touches them after `init`.
 
-## Using `wt` outside Claude Code
+## Using `awt` outside Claude Code
+
+`awt` and `wt` are the same command. On Windows, `wt` is Windows Terminal, which comes first on PATH, so use `awt` there: `bin/awt.cmd` runs it from PowerShell or cmd with Git Bash (set `AGENT_WORKSPACE_BASH` to pick another bash).
 
 `bin/wt` is a plain bash script. To use it in your own terminal, link it somewhere on your PATH:
 
 ```bash
-ln -s "$(pwd)/bin/wt" ~/.local/bin/wt
+ln -s "$(pwd)/bin/wt" ~/.local/bin/awt
 ```
 
 It finds the workspace root by walking up from the current directory to the first folder with `.claude/agent-workspace.json`, or uses `$AGENT_WORKSPACE_ROOT`.

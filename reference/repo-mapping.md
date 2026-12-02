@@ -21,4 +21,4 @@ If a file was `kept` (it already existed), don't rewrite it: show what you would
 
 Ask the user in one message about what you could not tell: what a repo is for, the branch pattern, the check before pushing, a connection you suspect but could not prove. If they can't answer now, leave a `<!-- TODO -->` rather than inventing it.
 
-When a repo needs a setup step in every new worktree (installing dependencies, copying a gitignored env file), offer to write it as an executable `.claude/wt-hooks/<repo>`: `wt` runs it inside each new worktree with the worktree path, the repo and the branch as arguments.
+When a repo needs a setup step in every new worktree (installing dependencies, copying a gitignored env file), offer to write it as an executable `.claude/wt-hooks/<repo>`: `awt` runs it inside each new worktree with the worktree path, the repo and the branch as arguments.
