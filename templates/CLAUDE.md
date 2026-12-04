@@ -7,7 +7,7 @@ Each repo has its own rules (`CLAUDE.md` / `AGENTS.md`), which win over this fil
 
 <!-- One line per main repo: `name`: what it is, and who it talks to. Keep it short; details go in .claude/context/repos.md. -->
 
-Folders starting with `_` are not main clones: `_worktrees/` (task worktrees, at `<repo>/<task>`), `_drafts/` (loose files), `_lab/` (experiments), `_external/` (third-party code).
+Folders starting with `_` are not main clones: `_worktrees/` (task worktrees, at `<repo>/<task>`), `_drafts/` (loose files), `_lab/` (experiments), `_external/` (third-party code), `_mocks/` (local backend mocks, at `<consuming repo>/<mock>`).
 
 ## Read what the task needs before acting
 
@@ -15,6 +15,7 @@ Paths are relative to this folder. Read only what the task needs.
 
 - Details of a repo (purpose, stack, commands, branch pattern): `.claude/context/repos.md`
 - A task that crosses repos or mentions another service: `.claude/context/interactions.md`
+- Run or check a front end/app without the backend ready, or create a mock: `.claude/context/mocks.md`
 <!-- Add one line per flow or topic you document in .claude/context/: "<when>: <path>". -->
 
 ## Golden rules
