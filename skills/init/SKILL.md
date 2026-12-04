@@ -1,6 +1,6 @@
 ---
 name: init
-description: Sets up an agent-workspace in a folder of independent repositories (code, notes, docs) - creates _worktrees, _drafts, _lab and _external, the .claude/agent-workspace.json marker, a root CLAUDE.md index and .claude/context and .claude/rules files, then fills the repo map from the clones already there. Use when the user asks to "set up the workspace", "init agent-workspace", "turn this folder into a workspace", or runs /agent-workspace:init. Safe to run again on an existing workspace; it never overwrites files.
+description: Sets up an agent-workspace in a folder of independent repositories (code, notes, docs) - creates _worktrees, _drafts, _lab, _external and _mocks, the .claude/agent-workspace.json marker, a root CLAUDE.md index, .claude/context and .claude/rules files and the _mocks/README.md convention, then fills the repo map from the clones already there. Use when the user asks to "set up the workspace", "init agent-workspace", "turn this folder into a workspace", or runs /agent-workspace:init. Safe to run again on an existing workspace; it never overwrites files.
 ---
 
 # Set up an agent-workspace
@@ -20,6 +20,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/init.sh" "<root>"
 ```
 
 It creates the folders and the marker, copies the templates and lists the main repos it found. It never overwrites a file: anything already there is reported as `kept`. Show the user the `created` lines, in short.
+
+The layout includes `_mocks/`, for local backend mocks a front end or app can run against before the backend is ready. The script writes `_mocks/README.md` with the convention (`_mocks/<consuming repo>/<mock>/`, a README per mock and per consuming repo, real backend rules and error messages, no secrets, local changes that point a repo at a mock are never committed) and an empty index at `.claude/context/mocks.md`. Whoever creates a mock later updates that index.
 
 ## 3. Fill the repo map
 

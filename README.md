@@ -6,7 +6,7 @@ The repositories can be anything you version with git: services that call each o
 
 - **one index** at the root (`CLAUDE.md`) that says what each repo is, who talks to whom, and where to read more, so a session reads only what the task needs;
 - **task worktrees** in a predictable place (`_worktrees/<repo>/<task>`), so several sessions work in parallel and the main clones stay clean;
-- **scratch folders** that are clearly not repos (`_drafts`, `_lab`, `_external`);
+- **scratch folders** that are clearly not repos (`_drafts`, `_lab`, `_external`, and `_mocks` for local backend mocks);
 - **a few working rules**: decisions that belong to you stay with you, one task per session, small stacked pull requests, the provider ships before the consumer.
 
 The plugin brings the engine (the `awt` command, the skills, the templates). What you know about your own repos stays in your workspace, in files you own and edit.
@@ -48,11 +48,13 @@ It creates the layout below, then reads each repo (README, manifest, default bra
     agent-workspace.json            # marks the root (awt looks for it)
     context/repos.md                # one section per repo: purpose, stack, branch pattern, check
     context/interactions.md         # who calls or reads whom
+    context/mocks.md                # index of the local mocks in _mocks/
     rules/decisions.md              # loaded in every session: what not to change on your own
     wt-hooks/<repo>                 # optional: runs in every new worktree of <repo>
     wt-checks/<repo>                # optional: deterministic check run by `awt check`
   _worktrees/<repo>/<task>/         # task worktrees
   _drafts/  _lab/  _external/       # not repos
+  _mocks/<consuming repo>/<mock>/   # local backend mocks (convention in _mocks/README.md)
   api/  web/  notes/  ...           # your main clones, always on their default branch
 ```
 

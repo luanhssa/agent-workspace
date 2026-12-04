@@ -17,7 +17,7 @@ ROOT=$(cd "$1" && pwd -P)
 created() { printf 'created  %s\n' "$1"; }
 kept()    { printf 'kept     %s\n' "$1"; }
 
-for d in _worktrees _drafts _lab _external .claude/context .claude/rules .claude/wt-hooks .claude/wt-checks .agents; do
+for d in _worktrees _drafts _lab _external _mocks .claude/context .claude/rules .claude/wt-hooks .claude/wt-checks .agents; do
   if [ -d "$ROOT/$d" ]; then kept "$d/"; else mkdir -p "$ROOT/$d"; created "$d/"; fi
 done
 
